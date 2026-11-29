@@ -155,7 +155,7 @@ kbd{background:#0b2a4a;border-radius:6px;padding:0 6px;font:inherit}
       </details>
 
       <h3>How to play</h3>
-      <p class="small">Steer through the gold rings: 10 points each, ×2 after 5 in a row, up to ×5. Shoot a mine for 15 points. Enemy planes take two hits and are worth 25 — when the red target lock appears, fire and your shots home in. Dodge their red shots. Getting hit costs one of your 3 lives.</p>
+      <p class="small">Steer through the gold rings: 10 points each, ×2 after 5 in a row, up to ×5. Shoot a mine for 15 points. Enemy planes go down in one hit and are worth 25 — when the red target lock appears, fire and your shots home in. Dodge their red shots. Getting hit costs one of your 3 lives.</p>
       <p class="small">Phone: hold it sideways like a steering wheel. Tap anywhere (or FIRE) to shoot. Computer: arrow keys or mouse to steer, <kbd>Space</kbd> or click to shoot, <kbd>P</kbd> to pause, <kbd>F</kbd> for full screen.</p>
     </div>
   </div>
@@ -376,12 +376,12 @@ function spawn(){
   if(Math.random()<mc){let x,y,n=0;do{x=rnd(-XR,XR);y=rnd(-.7,.7);n++}while(Math.abs(x-pathX)<3.2&&n<25);objs.push({type:'mine',x,y,z:FAR+rnd(0,GAP),r:.8,spin:rnd(0,6)});}
   // enemy planes join after a few seconds and get more common
   if(gt>10&&Math.random()<Math.min(.2,.05+gt*.0025)&&!objs.some(o=>o.type==='enemy'&&o.z>FAR-25)){
-    objs.push({type:'enemy',bx:rnd(-XR+1.5,XR-1.5),x:0,y:rnd(-.5,.5),z:FAR+4,r:1.6,hp:2,ph:rnd(0,6),fire:rnd(.4,1.2),flash:0});}
+    objs.push({type:'enemy',bx:rnd(-XR+1.5,XR-1.5),x:0,y:rnd(-.5,.5),z:FAR+4,r:1.6,hp:1,ph:rnd(0,6),fire:rnd(.4,1.2),flash:0});}
 }
 function hurt(x,y,z){lives--;combo=0;inv=1.6;shake=.45;burst(x,y,z,'#ff6b3d',30,5);beep(120,.4,'sawtooth',.09,40);if(navigator.vibrate)try{navigator.vibrate(120)}catch(e){}
   if(lives<=0){burst(px,py,PZ,'#ffb347',60,7);over();}}
 function burst(x,y,z,col,n,pow){for(let i=0;i<n;i++)parts.push({x,y,z,vx:rnd(-pow,pow),vy:rnd(-pow,pow),vz:rnd(-pow,pow),life:rnd(.4,.9),c:col});}
-function pop(text,x,y,col){pops.push({text,x,y,life:1,col});}
+function pop(text,x,y,col,z,big){pops.push({text,x,y,life:big?1.4:1,col,z:z||PZ,big});}
 
 function update(dt){
   t+=dt;
@@ -414,6 +414,11 @@ function update(dt){
   scAcc+=speed*dt;while(scAcc>=4){scAcc-=4;spawnScenery(FAR);}
   for(const o of scen)o.z-=speed*dt;scen=scen.filter(o=>o.z>1);
   for(const o of objs){const z0=o.z;o.z-=speed*dt;
+    if(o.falling){o.z+=speed*dt*.55;o.vy-=9*dt;o.y+=o.vy*dt;o.x+=o.spinDir*1.5*dt;o.rot+=o.spinDir*5*dt;
+      parts.push({x:o.x,y:o.y,z:o.z,vx:rnd(-.3,.3),vy:rnd(.2,.8),vz:rnd(-.3,.3),life:rnd(.6,1.1),c:Math.random()<.3?'#ff8a3d':'#4a4a4a',big:1});
+      if(o.y<=GROUND+.4){o.crashed=1;burst(o.x,GROUND+.3,o.z,'#ff8a3d',50,6);burst(o.x,GROUND+.3,o.z,'#ffd84d',25,4);burst(o.x,GROUND+.5,o.z,'#555',30,3);
+        pop('CRASH!',o.x,GROUND+2,'#ff8a3d',o.z,1);beep(90,.6,'sawtooth',.09,30);if(o.z<40)shake=Math.max(shake,.2);}
+      continue;}
     if(o.type==='enemy'){o.z-=10*dt;o.x=o.bx+Math.sin(t*1.1+o.ph)*1.2;o.flash-=dt;o.fire-=dt;
       if(o.fire<=0&&o.z<72&&o.z>16&&state==='play'){o.fire=rnd(1.2,2.1);const V=speed+38,T=(o.z-PZ)/V;
         ebul.push({x:o.x,y:o.y,z:o.z-1,vx:(px-o.x)/T*.9,vy:(py-o.y)/T*.9});beep(520,.1,'square',.025,260);}}
@@ -422,7 +427,7 @@ function update(dt){
         else{if(combo>=3)pop('Streak lost',px,py+1,'#ffffff');combo=0;}}
       else if((o.type==='mine'||o.type==='enemy')&&!o.dead&&d<o.r+.55&&inv<=0){o.dead=1;hurt(o.x,o.y,o.z);}}
     if(o.type==='mine')o.spin+=dt*2;}
-  objs=objs.filter(o=>o.z>.8&&!(o.dead&&o.z<PZ));
+  objs=objs.filter(o=>o.z>.8&&!o.crashed&&!(o.dead&&!o.falling&&o.z<PZ));
   for(const b of ebul){const z0=b.z;b.z-=(speed+38)*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
     if(z0>PZ&&b.z<=PZ&&state==='play'&&inv<=0&&Math.hypot(b.x-px,b.y-py)<.62){b.z=0;hurt(px,py,PZ);}}
   ebul=ebul.filter(b=>b.z>1);
@@ -436,13 +441,16 @@ function update(dt){
     for(const o of objs){if((o.type!=='mine'&&o.type!=='enemy')||o.dead)continue;const en=o.type==='enemy',oz0=o.z+speed*dt+(en?10*dt:0);
       if((z0-oz0)*(b.z-o.z)<=0||Math.abs(b.z-o.z)<1.2){if(Math.hypot(b.x-o.x,b.y-o.y)<o.r+.4){b.z=999;
         if(en&&--o.hp>0){o.flash=.15;burst(o.x,o.y,o.z,'#ffd84d',8,2);beep(700,.06,'square',.04);break;}
-        o.dead=1;const pts=en?25:15;score+=pts;if(en)planesShot++;else minesShot++;pop('+'+pts,o.x,o.y,'#ffffff');
-        burst(o.x,o.y,o.z,'#ff8a3d',en?40:26,en?5:4);burst(o.x,o.y,o.z,'#555',en?16:10,3);beep(200,.25,'sawtooth',.06,60);break;}}}}
+        o.dead=1;const pts=en?25:15;score+=pts;
+        if(en){planesShot++;o.falling=1;o.vy=1.5;o.rot=0;o.spinDir=Math.random()<.5?-1:1;pop('+25 Enemy down!',o.x,o.y+1.4,'#ffe27a',o.z,1);
+          burst(o.x,o.y,o.z,'#ffb347',34,4);burst(o.x,o.y,o.z,'#ff5a2a',20,3);beep(1100,.7,'sine',.05,180);}
+        else{minesShot++;pop('+15',o.x,o.y,'#ffffff');burst(o.x,o.y,o.z,'#ff8a3d',26,4);burst(o.x,o.y,o.z,'#555',10,3);beep(200,.25,'sawtooth',.06,60);}
+        break;}}}}
   bullets=bullets.filter(b=>b.z<FAR);
-  objs=objs.filter(o=>!(o.dead&&o.type==='mine'&&o.z>PZ));
+  objs=objs.filter(o=>!(o.dead&&o.type==='mine'&&o.z>PZ)&&o.z<FAR+30);
   for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt-speed*dt*.3;p.life-=dt;}
   parts=parts.filter(p=>p.life>0&&p.z>.8);
-  for(const p of pops){p.life-=dt*.9;p.y+=dt*1.2;}
+  for(const p of pops){p.life-=dt*.9;p.y+=dt*1.2;if(p.z>PZ)p.z=Math.max(PZ,p.z-speed*dt*.45);}
   pops=pops.filter(p=>p.life>0);
   for(const c of clouds){c.z-=speed*dt;if(c.z<1)Object.assign(c,newCloud(FAR+rnd(0,20)));}
   barUI();
@@ -519,8 +527,8 @@ function drawMine(o){const[sx,sy,k]=proj(o.x,o.y,o.z),R=o.r*k;if(R<.5)return;ctx
   ctx.fillStyle='#1f2433';for(let i=0;i<8;i++){const a=o.spin+i*Math.PI/4;ctx.beginPath();ctx.moveTo(sx+Math.cos(a-.22)*R*.8,sy+Math.sin(a-.22)*R*.8);ctx.lineTo(sx+Math.cos(a)*R*1.35,sy+Math.sin(a)*R*1.35);ctx.lineTo(sx+Math.cos(a+.22)*R*.8,sy+Math.sin(a+.22)*R*.8);ctx.fill();}
   const g=ctx.createRadialGradient(sx-R*.3,sy-R*.3,R*.1,sx,sy,R);g.addColorStop(0,'#5b6478');g.addColorStop(1,'#1f2433');ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx,sy,R,0,7);ctx.fill();
   ctx.fillStyle=Math.sin(t*10+o.spin)>0?'#ff4d4d':'#7a1a1a';ctx.beginPath();ctx.arc(sx,sy,R*.22,0,7);ctx.fill();ctx.globalAlpha=1;}
-function drawEnemy(o){const[sx,sy,k]=proj(o.x,o.y,o.z),u=k*1.5;if(u<.6)return;ctx.globalAlpha=fade(o.z);ctx.save();ctx.translate(sx,sy);ctx.rotate(Math.cos(t*1.1+o.ph)*.25);
-  const hit=o.flash>0;
+function drawEnemy(o){const[sx,sy,k]=proj(o.x,o.y,o.z),u=k*1.5;if(u<.6)return;ctx.globalAlpha=fade(o.z);ctx.save();ctx.translate(sx,sy);ctx.rotate(o.falling?o.rot:Math.cos(t*1.1+o.ph)*.25);
+  const hit=o.flash>0;if(o.falling)ctx.filter='brightness(55%)';
   ctx.fillStyle='#2e3828';ctx.beginPath();ctx.moveTo(-.05*u,-.05*u);ctx.lineTo(0,-.46*u);ctx.lineTo(.05*u,-.05*u);ctx.fill();
   ctx.fillStyle=hit?'#fff':'#55654a';ctx.beginPath();ctx.roundRect(-1.1*u,-.05*u,2.2*u,.16*u,.08*u);ctx.fill();
   ctx.fillStyle='#3f4b37';ctx.fillRect(-1.1*u,.07*u,2.2*u,.04*u);
@@ -530,13 +538,14 @@ function drawEnemy(o){const[sx,sy,k]=proj(o.x,o.y,o.z),u=k*1.5;if(u<.6)return;ct
   ctx.fillStyle='#ffffff1c';ctx.beginPath();ctx.arc(0,.03*u,.42*u,0,7);ctx.fill();
   const a=t*40;ctx.strokeStyle='#ffffffaa';ctx.lineWidth=Math.max(1,.05*u);ctx.beginPath();ctx.moveTo(Math.cos(a)*.4*u,.03*u+Math.sin(a)*.4*u);ctx.lineTo(-Math.cos(a)*.4*u,.03*u-Math.sin(a)*.4*u);ctx.stroke();
   ctx.fillStyle='#8fd0ff';ctx.beginPath();ctx.ellipse(0,-.19*u,.09*u,.06*u,0,Math.PI,0);ctx.fill();
+  ctx.filter='none';if(o.falling){const fl=.25+.1*Math.sin(t*30);ctx.fillStyle='#ff8a3d';ctx.beginPath();ctx.arc(.5*u,0,fl*u,0,7);ctx.fill();ctx.fillStyle='#ffe27a';ctx.beginPath();ctx.arc(.5*u,0,fl*.5*u,0,7);ctx.fill();}
   ctx.restore();ctx.globalAlpha=1;}
 function drawEBullet(b){const[sx,sy,k]=proj(b.x,b.y,b.z),r=Math.max(2,.15*k);ctx.fillStyle='#ff5a4d';ctx.shadowColor='#ff2a1a';ctx.shadowBlur=r*3;ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.fill();ctx.fillStyle='#ffe0d8';ctx.beginPath();ctx.arc(sx,sy,r*.45,0,7);ctx.fill();ctx.shadowBlur=0;}
 function drawLock(){if(!lock||lock.dead||state!=='play')return;const[sx,sy,k]=proj(lock.x,lock.y,lock.z),R=lock.r*k*(lock.type==='enemy'?1.25:1.4)*(2-lockT),c=R*.35;
   ctx.save();ctx.translate(sx,sy);ctx.rotate(t*1.5);ctx.strokeStyle=lock.type==='enemy'?'#ff4d4d':'#ffd84d';ctx.lineWidth=Math.max(2,k*.06);ctx.globalAlpha=.9;ctx.beginPath();
   for(const[a,b]of[[-1,-1],[1,-1],[1,1],[-1,1]]){ctx.moveTo(a*R,b*R+(-b)*c);ctx.lineTo(a*R,b*R);ctx.lineTo(a*R+(-a)*c,b*R);}ctx.stroke();ctx.restore();ctx.globalAlpha=1;}
 function drawBullet(b){const[sx,sy,k]=proj(b.x,b.y,b.z),r=Math.max(1.5,.12*k);ctx.fillStyle='#fff6a0';ctx.shadowColor='#ffd400';ctx.shadowBlur=r*3;ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.fill();ctx.shadowBlur=0;}
-function drawPart(p){const[sx,sy,k]=proj(p.x,p.y,p.z);ctx.globalAlpha=clamp(p.life*1.6,0,1);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(sx,sy,Math.max(1,.12*k),0,7);ctx.fill();ctx.globalAlpha=1;}
+function drawPart(p){const[sx,sy,k]=proj(p.x,p.y,p.z);ctx.globalAlpha=clamp(p.life*(p.big?.9:1.6),0,1);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(sx,sy,Math.max(1,(p.big?.35+(1.1-p.life)*.4:.12)*k),0,7);ctx.fill();ctx.globalAlpha=1;}
 function drawPlane(){
   if(state==='over')return;if(inv>0&&state==='play'&&Math.floor(inv*12)%2)return;
   const[sx,sy,k]=proj(px,py,PZ),u=k*.75;
@@ -554,8 +563,8 @@ function drawPlane(){
   ctx.fillStyle='#ff9a3d';ctx.beginPath();ctx.arc(0,u*.08,u*.06,0,7);ctx.fill();
   ctx.restore();
 }
-function drawPops(){ctx.font='600 20px Fredoka, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  for(const p of pops){const[sx,sy]=proj(p.x,p.y,PZ);ctx.globalAlpha=clamp(p.life,0,1);ctx.fillStyle='#0b2a4a88';ctx.fillText(p.text,sx+2,sy-28);ctx.fillStyle=p.col;ctx.fillText(p.text,sx,sy-30);}ctx.globalAlpha=1;}
+function drawPops(){ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const p of pops){const[sx,sy]=proj(p.x,p.y,Math.max(p.z,PZ));ctx.font=p.big?'700 28px Fredoka, sans-serif':'600 20px Fredoka, sans-serif';ctx.globalAlpha=clamp(p.life,0,1);ctx.lineJoin='round';ctx.lineWidth=p.big?6:4;ctx.strokeStyle='#0b2a4acc';ctx.strokeText(p.text,sx,sy-30);ctx.fillStyle=p.col;ctx.fillText(p.text,sx,sy-30);}ctx.globalAlpha=1;}
 function draw(){
   ctx.save();if(shake>0)ctx.translate(rnd(-1,1)*shake*16,rnd(-1,1)*shake*16);
   drawSky();drawGround();
