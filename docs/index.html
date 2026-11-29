@@ -155,7 +155,7 @@ kbd{background:#0b2a4a;border-radius:6px;padding:0 6px;font:inherit}
       </details>
 
       <h3>How to play</h3>
-      <p class="small">Steer through the gold rings: 10 points each, ×2 after 5 in a row, up to ×5. Shoot a mine for 15 points. Enemy planes take two hits and are worth 25 — dodge their red shots. Getting hit costs one of your 3 lives.</p>
+      <p class="small">Steer through the gold rings: 10 points each, ×2 after 5 in a row, up to ×5. Shoot a mine for 15 points. Enemy planes take two hits and are worth 25 — when the red target lock appears, fire and your shots home in. Dodge their red shots. Getting hit costs one of your 3 lives.</p>
       <p class="small">Phone: hold it sideways like a steering wheel. Tap anywhere (or FIRE) to shoot. Computer: arrow keys or mouse to steer, <kbd>Space</kbd> or click to shoot, <kbd>P</kbd> to pause, <kbd>F</kbd> for full screen.</p>
     </div>
   </div>
@@ -339,7 +339,7 @@ const PAL={fields:['#7cc062','#71b757'],sea:['#3d9be0','#3592d8'],mountains:['#8
 const TREE=[['#3f8f3a','#5fb04f'],['#2f7d4a','#4c9e5e'],['#5a9a2e','#7cbb45']],ROOF=['#d2473b','#3b6fd2','#8a5a3a'];
 let state='menu',t=0,gt=0,dist=0,speed=16,score=0,lives=3,combo=0,inv=0,shake=0,cool=0,spawnAcc=0,scAcc=0,pathX=0,pathY=0;
 let px=0,py=0,bank=0,prevBtn=0,ringsGot=0,minesShot=0,overAt=0,camX=0,camY=0;
-let objs=[],bullets=[],ebul=[],parts=[],pops=[],scen=[],planesShot=0;
+let lock=null,lockT=0,objs=[],bullets=[],ebul=[],parts=[],pops=[],scen=[],planesShot=0;
 const clouds=Array.from({length:14},()=>newCloud(Math.random()*FAR));
 function newCloud(z){const side=Math.random()<.5?-1:1;return{x:side*(XR+3+Math.random()*18),y:2+Math.random()*7,z,s:1.6+Math.random()*2.6,seed:Math.random()*9}}
 const hash=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
@@ -414,7 +414,7 @@ function update(dt){
   scAcc+=speed*dt;while(scAcc>=4){scAcc-=4;spawnScenery(FAR);}
   for(const o of scen)o.z-=speed*dt;scen=scen.filter(o=>o.z>1);
   for(const o of objs){const z0=o.z;o.z-=speed*dt;
-    if(o.type==='enemy'){o.z-=10*dt;o.x=o.bx+Math.sin(t*1.4+o.ph)*1.8;o.flash-=dt;o.fire-=dt;
+    if(o.type==='enemy'){o.z-=10*dt;o.x=o.bx+Math.sin(t*1.1+o.ph)*1.2;o.flash-=dt;o.fire-=dt;
       if(o.fire<=0&&o.z<72&&o.z>16&&state==='play'){o.fire=rnd(1.2,2.1);const V=speed+38,T=(o.z-PZ)/V;
         ebul.push({x:o.x,y:o.y,z:o.z-1,vx:(px-o.x)/T*.9,vy:(py-o.y)/T*.9});beep(520,.1,'square',.025,260);}}
     if(z0>PZ&&o.z<=PZ&&state==='play'){const d=Math.hypot(o.x-px,o.y-py);
@@ -426,7 +426,13 @@ function update(dt){
   for(const b of ebul){const z0=b.z;b.z-=(speed+38)*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
     if(z0>PZ&&b.z<=PZ&&state==='play'&&inv<=0&&Math.hypot(b.x-px,b.y-py)<.62){b.z=0;hurt(px,py,PZ);}}
   ebul=ebul.filter(b=>b.z>1);
+  // lock-on: the nearest enemy plane roughly in front of you (mines only if no plane)
+  lock=null;let bestS=1e9;
+  if(state==='play')for(const o of objs){if(o.dead||(o.type!=='enemy'&&o.type!=='mine')||o.z<PZ+3||o.z>75)continue;
+    const lat=Math.abs(o.x-px),reach=o.type==='enemy'?4:2.2;if(lat>reach)continue;const sc=lat+o.z*.02+(o.type==='enemy'?0:5);if(sc<bestS){bestS=sc;lock=o;}}
+  lockT=lock?Math.min(1,lockT+dt*5):0;
   for(const b of bullets){const z0=b.z;b.z+=80*dt;
+    if(lock&&lock.z>b.z){const hs=(lock.type==='enemy'?14:7)*dt;b.x+=clamp(lock.x-b.x,-hs,hs);b.y+=clamp(lock.y-b.y,-hs,hs);}
     for(const o of objs){if((o.type!=='mine'&&o.type!=='enemy')||o.dead)continue;const en=o.type==='enemy',oz0=o.z+speed*dt+(en?10*dt:0);
       if((z0-oz0)*(b.z-o.z)<=0||Math.abs(b.z-o.z)<1.2){if(Math.hypot(b.x-o.x,b.y-o.y)<o.r+.4){b.z=999;
         if(en&&--o.hp>0){o.flash=.15;burst(o.x,o.y,o.z,'#ffd84d',8,2);beep(700,.06,'square',.04);break;}
@@ -513,7 +519,7 @@ function drawMine(o){const[sx,sy,k]=proj(o.x,o.y,o.z),R=o.r*k;if(R<.5)return;ctx
   ctx.fillStyle='#1f2433';for(let i=0;i<8;i++){const a=o.spin+i*Math.PI/4;ctx.beginPath();ctx.moveTo(sx+Math.cos(a-.22)*R*.8,sy+Math.sin(a-.22)*R*.8);ctx.lineTo(sx+Math.cos(a)*R*1.35,sy+Math.sin(a)*R*1.35);ctx.lineTo(sx+Math.cos(a+.22)*R*.8,sy+Math.sin(a+.22)*R*.8);ctx.fill();}
   const g=ctx.createRadialGradient(sx-R*.3,sy-R*.3,R*.1,sx,sy,R);g.addColorStop(0,'#5b6478');g.addColorStop(1,'#1f2433');ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx,sy,R,0,7);ctx.fill();
   ctx.fillStyle=Math.sin(t*10+o.spin)>0?'#ff4d4d':'#7a1a1a';ctx.beginPath();ctx.arc(sx,sy,R*.22,0,7);ctx.fill();ctx.globalAlpha=1;}
-function drawEnemy(o){const[sx,sy,k]=proj(o.x,o.y,o.z),u=k*1.5;if(u<.6)return;ctx.globalAlpha=fade(o.z);ctx.save();ctx.translate(sx,sy);ctx.rotate(Math.cos(t*1.4+o.ph)*.35);
+function drawEnemy(o){const[sx,sy,k]=proj(o.x,o.y,o.z),u=k*1.5;if(u<.6)return;ctx.globalAlpha=fade(o.z);ctx.save();ctx.translate(sx,sy);ctx.rotate(Math.cos(t*1.1+o.ph)*.25);
   const hit=o.flash>0;
   ctx.fillStyle='#2e3828';ctx.beginPath();ctx.moveTo(-.05*u,-.05*u);ctx.lineTo(0,-.46*u);ctx.lineTo(.05*u,-.05*u);ctx.fill();
   ctx.fillStyle=hit?'#fff':'#55654a';ctx.beginPath();ctx.roundRect(-1.1*u,-.05*u,2.2*u,.16*u,.08*u);ctx.fill();
@@ -526,6 +532,9 @@ function drawEnemy(o){const[sx,sy,k]=proj(o.x,o.y,o.z),u=k*1.5;if(u<.6)return;ct
   ctx.fillStyle='#8fd0ff';ctx.beginPath();ctx.ellipse(0,-.19*u,.09*u,.06*u,0,Math.PI,0);ctx.fill();
   ctx.restore();ctx.globalAlpha=1;}
 function drawEBullet(b){const[sx,sy,k]=proj(b.x,b.y,b.z),r=Math.max(2,.15*k);ctx.fillStyle='#ff5a4d';ctx.shadowColor='#ff2a1a';ctx.shadowBlur=r*3;ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.fill();ctx.fillStyle='#ffe0d8';ctx.beginPath();ctx.arc(sx,sy,r*.45,0,7);ctx.fill();ctx.shadowBlur=0;}
+function drawLock(){if(!lock||lock.dead||state!=='play')return;const[sx,sy,k]=proj(lock.x,lock.y,lock.z),R=lock.r*k*(lock.type==='enemy'?1.25:1.4)*(2-lockT),c=R*.35;
+  ctx.save();ctx.translate(sx,sy);ctx.rotate(t*1.5);ctx.strokeStyle=lock.type==='enemy'?'#ff4d4d':'#ffd84d';ctx.lineWidth=Math.max(2,k*.06);ctx.globalAlpha=.9;ctx.beginPath();
+  for(const[a,b]of[[-1,-1],[1,-1],[1,1],[-1,1]]){ctx.moveTo(a*R,b*R+(-b)*c);ctx.lineTo(a*R,b*R);ctx.lineTo(a*R+(-a)*c,b*R);}ctx.stroke();ctx.restore();ctx.globalAlpha=1;}
 function drawBullet(b){const[sx,sy,k]=proj(b.x,b.y,b.z),r=Math.max(1.5,.12*k);ctx.fillStyle='#fff6a0';ctx.shadowColor='#ffd400';ctx.shadowBlur=r*3;ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.fill();ctx.shadowBlur=0;}
 function drawPart(p){const[sx,sy,k]=proj(p.x,p.y,p.z);ctx.globalAlpha=clamp(p.life*1.6,0,1);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(sx,sy,Math.max(1,.12*k),0,7);ctx.fill();ctx.globalAlpha=1;}
 function drawPlane(){
@@ -554,7 +563,7 @@ function draw(){
   for(const o of objs)list.push([o.z,()=>o.type==='ring'?drawRing(o):o.type==='enemy'?drawEnemy(o):drawMine(o)]);for(const b of ebul)list.push([b.z,()=>drawEBullet(b)]);
   for(const b of bullets)list.push([b.z,()=>drawBullet(b)]);for(const p of parts)list.push([p.z,()=>drawPart(p)]);list.push([PZ,drawPlane]);
   list.sort((a,b)=>b[0]-a[0]);for(const[,fn]of list)fn();
-  ctx.restore();drawPops();
+  drawLock();ctx.restore();drawPops();
   if(inv>0&&shake>0){ctx.fillStyle='rgba(255,60,60,'+(shake*.5).toFixed(2)+')';ctx.fillRect(0,0,W,H);}
 }
 let last=performance.now();
