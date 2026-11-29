@@ -1,12 +1,12 @@
 # Sky Rider
 
-A mobile-first plane game: tilt your phone to fly through gold rings, shoot down mines and enemy planes, over fields, sea and mountains. Play it at **https://pramodjodhani.github.io/sky-rider/**.
+A mobile-first plane game: tilt your phone to dodge and shoot down enemy planes that try to ram you, over fields, sea and mountains. Play it at **https://pramodjodhani.github.io/sky-rider/**.
 
 It also works with a homemade controller: an MPU6050 gyro and a push button on an ESP32 (or Arduino), streaming tilt to the game over USB. Set that up from the game's Settings → Arduino / ESP32 gyro controller.
 
 ## Play on a phone
 
-Open the link, choose **Tilt phone** (or **Touch**) and tap **Play**. The game goes full screen in landscape. Hold the phone sideways like a steering wheel and turn it to steer. Tap anywhere or press **FIRE** to shoot. The plane lines itself up with the rings vertically, so you mostly just steer left and right.
+Open the link, choose **Tilt phone** (or **Touch**) and tap **Play**. The game goes full screen in landscape. Hold the phone sideways like a steering wheel and turn it to steer. Tap anywhere or press **FIRE** to shoot.
 
 ## The hardware controller
 
