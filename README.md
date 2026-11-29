@@ -1,18 +1,26 @@
 # Sky Rider
 
-A plane game you fly by tilting a board. An MPU6050 gyro and a push button connect to an ESP32 (or Arduino), which streams the tilt to a browser game over USB. Fly through the gold rings for points and shoot down the mines.
+A mobile-first plane game: tilt your phone to fly through gold rings, shoot down mines and enemy planes, over fields, sea and mountains. Play it at **https://pramodjodhani.github.io/sky-rider/**.
+
+It also works with a homemade controller: an MPU6050 gyro and a push button on an ESP32 (or Arduino), streaming tilt to the game over USB. Set that up from the game's Settings → Arduino / ESP32 gyro controller.
+
+## Play on a phone
+
+Open the link, choose **Tilt phone** (or **Touch**) and tap **Play**. The game goes full screen in landscape. Hold the phone sideways like a steering wheel and turn it to steer. Tap anywhere or press **FIRE** to shoot. The plane lines itself up with the rings vertically, so you mostly just steer left and right.
+
+## The hardware controller
 
 - `firmware/sky_controller/sky_controller.ino` reads the gyro and button and sends `pitch,roll,button` lines at about 60 Hz over serial (115200 baud)
 - `docs/index.html` is the game, a single HTML file that reads the controller with the Web Serial API
 
-## Parts
+### Parts
 
 - ESP32 DevKit (an Arduino Uno or Nano also works)
 - MPU6050 gyro/accelerometer module (GY-521)
 - 1 push button
 - Jumper wires and a small flat board to mount everything on
 
-## Wiring
+### Wiring
 
 | Part | ESP32 | Arduino Uno / Nano |
 |---|---|---|
@@ -25,14 +33,14 @@ A plane game you fly by tilting a board. An MPU6050 gyro and a push button conne
 
 The button uses the board's internal pull-up, so you don't need a resistor.
 
-## Flash the firmware
+### Flash the firmware
 
 1. Open `firmware/sky_controller/sky_controller.ino` in the Arduino IDE. It doesn't need any extra libraries.
 2. Select your board (for example "ESP32 Dev Module") and its port, then upload.
 3. After power-up, keep the board flat and still for about 2 seconds while the gyro calibrates.
 4. Optional: open the Serial Monitor at 115200 baud. You should see lines like `-3.2,1.5,0`.
 
-## Play
+### Connect it
 
 Web Serial needs **Chrome or Edge on a desktop or laptop**, and the page has to be served over HTTPS or opened as a local file.
 
@@ -48,7 +56,7 @@ Then:
 
 If you don't have the hardware yet, you can play with the arrow keys or WASD and Space, or with the mouse and a click.
 
-## Serial protocol
+### Serial protocol
 
 Controller → game, one line per reading:
 
