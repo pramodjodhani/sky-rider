@@ -48,6 +48,18 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .help p{margin:0}
 kbd{background:#123a63;border-radius:6px;padding:1px 6px;font:inherit;color:var(--ink)}
 @media(max-width:820px){.housing{grid-template-columns:minmax(0,1fr)}.fig{height:clamp(320px,58vh,520px)}}
+.tools{position:absolute;left:10px;bottom:10px;display:flex;gap:8px;z-index:3}
+.tools button{min-height:40px;padding:6px 12px;font-size:14px;background:#0b2a4acc;display:inline-flex;align-items:center;gap:6px;backdrop-filter:blur(4px)}
+.tools button[hidden]{display:none}
+.tools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.fig:fullscreen{width:100%;height:100%;border-radius:0;box-shadow:none}
+.fig:-webkit-full-screen{width:100%;height:100%;border-radius:0;box-shadow:none}
+.fig.fs{position:fixed;inset:0;z-index:50;width:100vw;height:100vh;height:100dvh;border-radius:0;box-shadow:none}
+body.noscroll{overflow:hidden}
+.rot{position:absolute;inset:0;z-index:4;display:none;place-items:center;background:#0b2a4af2;text-align:center;padding:20px}
+.rot svg{width:72px;height:72px;fill:none;stroke:var(--gold);stroke-width:2;margin-bottom:8px}
+@media(orientation:portrait) and (pointer:coarse){.fig.fs .rot,.fig:fullscreen .rot{display:grid}}
+button.on{background:#2f8f5b}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
 </head>
@@ -64,15 +76,21 @@ kbd{background:#123a63;border-radius:6px;padding:1px 6px;font:inherit;color:var(
       <div class="ov" id="ov">
         <div class="card" id="card">
           <h2>Ready for takeoff</h2>
-          <p>Connect your controller, or play with the arrow keys and space bar. You can tilt and test the plane before you start.</p>
+          <p>Connect your controller, turn on phone tilt, or play with the arrow keys and space bar. You can test the plane before you start.</p>
           <button class="go" id="startBtn">Start flying</button>
         </div>
+      </div>
+      <div class="rot" id="rot"><div><svg viewBox="0 0 48 48"><rect x="14" y="6" width="20" height="36" rx="3"/><path d="M40 30a16 16 0 0 1-16 14M40 30l-4 1M40 30l1 4"/></svg><h2 style="margin:0">Turn your phone sideways</h2><p style="color:var(--muted);margin:6px 0 0">Sky Rings plays in landscape.</p></div></div>
+      <div class="tools">
+        <button id="fsBtn" aria-label="Enter full screen"></button>
+        <button id="ctrBtn" hidden>Center</button>
       </div>
     </div>
 
     <aside class="panel">
       <h3>Controller</h3>
       <button class="primary" id="connBtn">Connect gyro controller</button>
+      <button id="tiltBtn">Use phone tilt</button>
       <div class="status" id="status">Not connected. Plug the ESP32 in over USB, then click Connect.</div>
       <div class="read" aria-live="off">
         <div>Pitch<b id="rP">–</b></div>
@@ -96,6 +114,7 @@ kbd{background:#123a63;border-radius:6px;padding:1px 6px;font:inherit;color:var(
 
 <section class="band help">
   <div><h3>Gyro board</h3><p>Hold it level and press <b>Set center</b>. Tilt left and right to steer, tilt forward and back to dive and climb. Press the button to shoot; hold it for rapid fire.</p></div>
+  <div><h3>On a phone</h3><p>Tap <b>Use phone tilt</b>, then <b>Full screen</b>. Hold the phone sideways like a steering wheel: turn it to steer, tip the top away to dive and toward you to climb. Tap anywhere to shoot; hold for rapid fire. The plane centers on however you're holding it when you press Start.</p></div>
   <div><h3>No hardware yet?</h3><p>Steer with <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> or <kbd>WASD</kbd>, shoot with <kbd>Space</kbd>. Or move the mouse over the sky and click to shoot.</p></div>
   <div><h3>Scoring</h3><p>Ring: 10 points, multiplied by your streak (×2 after 5 rings in a row, up to ×5). Mine shot down: 15. Hitting a mine costs one of 3 lives.</p></div>
   <div><h3>If Connect does nothing</h3><p>Web Serial needs Chrome or Edge on a computer. If this preview blocks the port, open the GitHub Pages version (or <b>docs/index.html</b>) in Chrome instead.</p></div>
@@ -130,7 +149,7 @@ async function connect(){
   if(!('serial' in navigator)){status('This browser has no Web Serial. Use Chrome or Edge on a laptop or desktop.','err');return;}
   try{port=await navigator.serial.requestPort();await port.open({baudRate:115200});}
   catch(e){status(e.name==='SecurityError'?'This page is blocking the serial port. Open the GitHub Pages version, or docs/index.html locally, in Chrome.':e.name==='NotFoundError'?'No port picked. Click Connect and choose your ESP32 (often “CP210x” or “CH340”).':'Could not open the port: '+e.message,'err');return;}
-  sensor.on=true;sensor.n=0;sensor.zeroed=false;$('connBtn').textContent='Disconnect';status('Connected. Hold the board level — centering…','ok');
+  sensor.on=true;sensor.n=0;sensor.zeroed=false;$('connBtn').textContent='Disconnect';status('Connected. Hold the board level — centering…','ok');ctrUI();
   readLoop();
 }
 async function readLoop(){
@@ -138,7 +157,7 @@ async function readLoop(){
   reader=dec.readable.getReader();let buf='';
   try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;let i;while((i=buf.indexOf('\n'))>=0){line(buf.slice(0,i).trim());buf=buf.slice(i+1);}if(buf.length>500)buf='';}}catch(e){}
   try{reader.releaseLock();}catch(e){}await piped;try{await port.close();}catch(e){}
-  sensor.on=false;sensor.btn=0;$('connBtn').textContent='Connect gyro controller';status('Controller disconnected.','');
+  sensor.on=false;sensor.btn=0;$('connBtn').textContent='Connect gyro controller';status('Controller disconnected.','');ctrUI();
 }
 function line(s){
   if(s.startsWith('ERR')){status(s.slice(4),'err');return;}
@@ -151,18 +170,87 @@ function line(s){
 function zero(){sensor.zp=sensor.pitch;sensor.zr=sensor.roll;sensor.zeroed=true;}
 async function sendCal(){if(!port||!port.writable){status('Connect the controller first.','err');return;}try{const w=port.writable.getWriter();await w.write(new TextEncoder().encode('c'));w.releaseLock();status('Recalibrating — keep the board flat and still…','');setTimeout(zero,2200);}catch(e){status('Could not send: '+e.message,'err')}}
 $('connBtn').addEventListener('click',connect);
-$('zeroBtn').addEventListener('click',()=>{if(!sensor.on){status('Connect the controller first.','err');return;}zero();status('Center set. This position now flies straight.','ok')});
+function centerNow(){if(sensor.on){zero();status('Center set. This position now flies straight.','ok');return true;}if(tilt.on){tiltZero();status('Center set. Hold the phone like this to fly straight.','ok');return true;}status('Connect the controller or turn on phone tilt first.','err');return false;}
+$('zeroBtn').addEventListener('click',centerNow);
 $('calBtn').addEventListener('click',sendCal);
 if('serial' in navigator)navigator.serial.addEventListener('disconnect',()=>{if(reader)reader.cancel().catch(()=>{})});
-setInterval(()=>{if(!sensor.on){$('rP').textContent=$('rR').textContent=$('rB').textContent='–';return;}$('rP').textContent=(sensor.pitch-sensor.zp).toFixed(1)+'°';$('rR').textContent=(sensor.roll-sensor.zr).toFixed(1)+'°';$('rB').textContent=sensor.btn?'●':'○';},100);
+setInterval(()=>{if(!sensor.on&&tilt.on){$('rP').textContent=(-(tilt.y-tilt.zy)).toFixed(1)+'°';$('rR').textContent=(tilt.x-tilt.zx).toFixed(1)+'°';$('rB').textContent=ptrDown?'●':'○';return;}if(!sensor.on){$('rP').textContent=$('rR').textContent=$('rB').textContent='–';return;}$('rP').textContent=(sensor.pitch-sensor.zp).toFixed(1)+'°';$('rR').textContent=(sensor.roll-sensor.zr).toFixed(1)+'°';$('rB').textContent=sensor.btn?'●':'○';},100);
+
+// ---------- phone tilt (motion sensor) ----------
+const tilt={on:false,x:0,y:0,zx:0,zy:0,n:0,zeroed:false,sign:0,acc:0};
+const clampT=(v,a,b)=>v<a?a:v>b?b:v;
+function scrAngle(){const o=screen.orientation;return o&&typeof o.angle==='number'?o.angle:(typeof window.orientation==='number'?window.orientation:0);}
+function onMotion(e){
+  const a=e.accelerationIncludingGravity;if(!a||a.x==null||a.y==null)return;
+  const th=scrAngle()*Math.PI/180,c=Math.cos(th),s=Math.sin(th);
+  let xs=a.x*c-a.y*s,ys=a.x*s+a.y*c,z=a.z||0;
+  // Some browsers report the gravity vector with the opposite sign. Detect it once:
+  // a phone held normally has its "up" pointing out of the top/back, so ys+z should be positive.
+  if(!tilt.sign){tilt.acc+=ys+z;tilt.n++;if(tilt.n<8)return;tilt.sign=tilt.acc>=0?1:-1;tilt.n=0;}
+  xs*=tilt.sign;ys*=tilt.sign;z*=tilt.sign;
+  const m=Math.hypot(xs,ys,z)||9.81;
+  const steer=Math.asin(clampT(-xs/m,-1,1))*180/Math.PI;   // turn like a steering wheel
+  const pitch=Math.atan2(z,ys)*180/Math.PI;                 // 0 = upright, 90 = flat on a table
+  if(!tilt.n){tilt.x=steer;tilt.y=pitch;}
+  tilt.x+=(steer-tilt.x)*.35;tilt.y+=(pitch-tilt.y)*.35;tilt.n++;
+  if(!tilt.zeroed&&tilt.n>10){tiltZero();status('Phone tilt on. Turn the phone to steer; tap the game to shoot.','ok');}
+}
+function tiltZero(){tilt.zx=tilt.x;tilt.zy=tilt.y;tilt.zeroed=true;}
+function tiltOff(msg){removeEventListener('devicemotion',onMotion);tilt.on=false;$('tiltBtn').textContent='Use phone tilt';$('tiltBtn').classList.remove('on');ctrUI();if(msg)status(msg,'err');}
+async function tiltToggle(){
+  if(tilt.on){tiltOff();status('Phone tilt off.','');return;}
+  if(!window.isSecureContext){status('Phone tilt needs an https page. Use the GitHub Pages link.','err');return;}
+  if(typeof DeviceMotionEvent==='undefined'){status('This browser does not share the motion sensor.','err');return;}
+  let denied=false;
+  if(typeof DeviceMotionEvent.requestPermission==='function'){
+    try{denied=(await DeviceMotionEvent.requestPermission())!=='granted';}catch(e){denied=true;}
+  }
+  Object.assign(tilt,{on:true,n:0,zeroed:false,sign:0,acc:0});
+  addEventListener('devicemotion',onMotion);
+  $('tiltBtn').textContent='Phone tilt on (tap to stop)';$('tiltBtn').classList.add('on');ctrUI();
+  status('Reading the phone sensor…','');
+  setTimeout(()=>{if(tilt.on&&!tilt.zeroed)tiltOff(denied?'Motion access was not allowed. On iPhone: close the tab, reopen the page, tap Use phone tilt and choose Allow.':'No tilt data came in. This only works on a phone or tablet, in Chrome or Safari.');},2000);
+}
+$('tiltBtn').addEventListener('click',tiltToggle);
+function recenterSoon(){if(tilt.on)setTimeout(tiltZero,500);}
+if(screen.orientation&&screen.orientation.addEventListener)screen.orientation.addEventListener('change',recenterSoon);else addEventListener('orientationchange',recenterSoon);
+
+// ---------- full screen (landscape on phones) ----------
+const fig=$('fig');let pseudoFS=false;
+const IC_IN='<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',IC_OUT='<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const isFS=()=>!!fsEl()||pseudoFS;
+async function enterFS(){
+  const req=fig.requestFullscreen||fig.webkitRequestFullscreen;
+  let ok=false;
+  if(req){try{await req.call(fig,{navigationUI:'hide'});ok=true;}catch(e){}}
+  if(!ok){pseudoFS=true;fig.classList.add('fs');document.body.classList.add('noscroll');scrollTo(0,0);}  // iPhone: no real full screen, fill the window instead
+  try{await screen.orientation.lock('landscape');}catch(e){}  // Android: turn to landscape; iPhone shows the "turn sideways" card
+  fsUI();
+}
+async function exitFS(){
+  try{screen.orientation.unlock();}catch(e){}
+  if(pseudoFS){pseudoFS=false;fig.classList.remove('fs');document.body.classList.remove('noscroll');}
+  else if(document.fullscreenElement){try{await document.exitFullscreen();}catch(e){}}
+  else if(document.webkitFullscreenElement){try{document.webkitExitFullscreen();}catch(e){}}
+  fsUI();
+}
+function fsUI(){const on=isFS();$('fsBtn').innerHTML=(on?IC_OUT+'Exit full screen':IC_IN+'Full screen');$('fsBtn').setAttribute('aria-label',on?'Exit full screen':'Enter full screen');}
+function ctrUI(){$('ctrBtn').hidden=!(sensor.on||tilt.on);}
+$('fsBtn').addEventListener('click',()=>isFS()?exitFS():enterFS());
+$('ctrBtn').addEventListener('click',centerNow);
+document.addEventListener('fullscreenchange',()=>{if(!fsEl()){try{screen.orientation.unlock();}catch(e){}}fsUI();});
+document.addEventListener('webkitfullscreenchange',fsUI);
+fsUI();
 
 // ---------- keyboard + pointer ----------
 const keys={};let src='pointer',ptr={x:0,y:0,on:false},kx=0,ky=0;
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowleft','arrowright','arrowup','arrowdown',' ','a','d','w','s'].includes(k)){if(document.activeElement&&document.activeElement.tagName==='INPUT'&&k!==' ')return;e.preventDefault();}keys[k]=true;src='keys';if(k===' '&&!e.repeat)press();if(k==='z'&&sensor.on)zero();});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowleft','arrowright','arrowup','arrowdown',' ','a','d','w','s'].includes(k)){if(document.activeElement&&document.activeElement.tagName==='INPUT'&&k!==' ')return;e.preventDefault();}keys[k]=true;src='keys';if(k===' '&&!e.repeat)press();if(k==='z')centerNow();if(k==='f'&&!e.repeat)isFS()?exitFS():enterFS();if(k==='escape'&&pseudoFS)exitFS();});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();ptr.x=e.clientX-r.left;ptr.y=e.clientY-r.top;ptr.on=true;if(!Object.values(keys).some(Boolean))src='pointer';});
 cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect();ptr.x=e.clientX-r.left;ptr.y=e.clientY-r.top;ptr.on=true;src='pointer';press();});
 cv.addEventListener('pointerleave',()=>{ptr.on=false;});
+let ptrDown=false;cv.addEventListener('pointerdown',()=>{ptrDown=true;});addEventListener('pointerup',()=>{ptrDown=false;});addEventListener('pointercancel',()=>{ptrDown=false;});
 
 // ---------- world ----------
 const XR=5.5,YR=3,PZ=4,FAR=95,GROUND=-4.6,GAP=7;
@@ -176,7 +264,7 @@ function f(){return Math.min(W*.6,H*1.0);}
 let camX=0,camY=0;
 function proj(x,y,z){const k=f()/z;return[W/2+(x-camX)*k,H*.45-(y-camY)*k,k];}
 
-function start(){objs=[];bullets=[];parts=[];pops=[];t=0;dist=0;score=0;lives=3;combo=0;inv=1.2;spawnAcc=-30;ringsGot=0;minesShot=0;pathX=px;pathY=py;state='play';$('ov').hidden=true;beep(440,.15,'square',.05,880);}
+function start(){if(tilt.on)tiltZero();objs=[];bullets=[];parts=[];pops=[];t=0;dist=0;score=0;lives=3;combo=0;inv=1.2;spawnAcc=-30;ringsGot=0;minesShot=0;pathX=px;pathY=py;state='play';$('ov').hidden=true;beep(440,.15,'square',.05,880);}
 function over(){state='over';if(score>best){best=score;store.set('best',best);}
   $('card').innerHTML='<h2>Crash landing!</h2><div class="big">'+score+'</div><p>'+(score>=best&&score>0?'New best score!':'Best: '+best)+'</p><p>'+ringsGot+' rings · '+minesShot+' mines shot</p><button class="go" id="startBtn">Fly again</button>';
   $('startBtn').addEventListener('click',start);$('ov').hidden=false;}
@@ -202,6 +290,8 @@ function update(dt){
   if(sensor.on){let a=sensor.roll-sensor.zr,b=sensor.pitch-sensor.zp;if(cfg.swap)[a,b]=[b,a];if(cfg.invR)a=-a;if(cfg.invP)b=-b;
     const dz=v=>Math.abs(v)<1.5?0:v-Math.sign(v)*1.5;tx=dz(a)/cfg.sens;ty=dz(b)/cfg.sens;
     if(sensor.btn&&!prevBtn)press();else if(sensor.btn&&state==='play')shoot();prevBtn=sensor.btn;}
+  else if(tilt.on&&tilt.zeroed){let a=tilt.x-tilt.zx,b=-(tilt.y-tilt.zy);if(cfg.swap)[a,b]=[b,a];if(cfg.invR)a=-a;if(cfg.invP)b=-b;
+    const dz=v=>Math.abs(v)<2?0:v-Math.sign(v)*2;tx=dz(a)/cfg.sens;ty=dz(b)/cfg.sens;if(ptrDown&&state==='play')shoot();}
   else if(src==='keys'){const dx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),dy=(keys.arrowup||keys.w?1:0)-(keys.arrowdown||keys.s?1:0);
     kx+=(dx-kx)*Math.min(1,dt*4);ky+=(dy-ky)*Math.min(1,dt*4);tx=kx;ty=ky;if(keys[' ']&&state==='play')shoot();}
   else if(ptr.on){tx=(ptr.x-W/2)/(W*.38);ty=-(ptr.y-H*.5)/(H*.36);}
@@ -284,7 +374,7 @@ function drawHUD(){
   if(state==='play'){txt(String(score),16,12);ctx.font='500 16px Fredoka, sans-serif';
     const m=Math.min(5,1+Math.floor(combo/5));txt(combo>0?'Streak '+combo+(m>1?'  ×'+m:''):'Fly through the rings',16,44,m>1?'#ffe27a':'#fff');
     for(let i=0;i<3;i++){ctx.globalAlpha=i<lives?1:.25;ctx.fillStyle='#e8343b';const x=W-28-i*30,y=24;ctx.beginPath();ctx.moveTo(x,y+8);ctx.bezierCurveTo(x-14,y-2,x-6,y-12,x,y-3);ctx.bezierCurveTo(x+6,y-12,x+14,y-2,x,y+8);ctx.fill();}ctx.globalAlpha=1;}
-  ctx.font='500 13px Fredoka, sans-serif';txt(sensor.on?'● Gyro controller':src==='keys'?'Keyboard':'Mouse',W-14,H-24,sensor.on?'#8ff0a4':'#ffffffcc','right');
+  ctx.font='500 13px Fredoka, sans-serif';txt(sensor.on?'● Gyro controller':tilt.on?'● Phone tilt · tap to shoot':src==='keys'?'Keyboard':'Mouse',W-14,H-24,sensor.on||tilt.on?'#8ff0a4':'#ffffffcc','right');
   ctx.font='600 20px Fredoka, sans-serif';for(const p of pops){const[sx,sy]=proj(p.x,p.y,PZ);ctx.globalAlpha=clamp(p.life,0,1);txt(p.text,sx,sy-30,p.col,'center');}ctx.globalAlpha=1;
 }
 function draw(){
