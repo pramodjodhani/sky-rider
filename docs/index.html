@@ -370,8 +370,8 @@ function press(){if(state==='play'){shoot();return;}if(state==='over'&&performan
 function shoot(){if(cool>0||jam)return;cool=.24;heat+=.17;if(heat>=1){heat=1;jam=true;pop('Gun overheated!',px,py+1.2,'#ff8a3d');beep(160,.3,'square',.05,80);}bullets.push({x:px-.28,y:py+.05,z:PZ+.6},{x:px+.28,y:py+.05,z:PZ+.6});beep(900,.08,'square',.03,300);}
 
 function spawn(){
-  // a few mines drift in as obstacles
-  if(Math.random()<(wave.mode==='fight'?Math.min(.28,.08+wave.n*.03):.04))objs.push({type:'mine',x:rnd(-XR,XR),y:rnd(-.7,.7),z:FAR+rnd(0,GAP),r:.8,spin:rnd(0,6)});
+  // a few mines drift in as obstacles; the rate eases up each wave but levels off (~18% by wave 7-8 instead of 28%)
+  if(Math.random()<(wave.mode==='fight'?.08+.12*(1-Math.exp(-wave.n/4)):.04))objs.push({type:'mine',x:rnd(-XR,XR),y:rnd(-.7,.7),z:FAR+rnd(0,GAP),r:.8,spin:rnd(0,6)});
   // enemy planes dive at you (kamikaze); more of them as the game goes on
   const alive=objs.filter(o=>o.type==='enemy'&&!o.dead).length,cap=Math.min(4,1+Math.ceil(wave.n/2));
   if(wave.mode==='fight'&&wave.left>0&&alive<cap&&Math.random()<.35&&!objs.some(o=>o.type==='enemy'&&!o.dead&&o.z>FAR-18)){wave.left--;
