@@ -412,8 +412,9 @@ function update(dt){
     bank+=(clamp(-(vx/dt||0)*.09-tx*.35,-1.1,1.1)-bank)*Math.min(1,dt*8);
     camX=px*.5;camY=py*.5+.6;
     // damage smoke: the more hits you've taken, the worse it looks
-    if(state==='play'&&lives<3){smokeT-=dt;if(smokeT<=0){smokeT=lives===1?.03:.09;
-      parts.push({x:px+rnd(-.3,.3),y:py+.1,z:PZ+1.2,vx:rnd(-.2,.2),vy:rnd(.2,.7),vz:rnd(.5,1.2),life:rnd(.4,.8),c:lives===1&&Math.random()<.4?'#ff8a3d':(lives===1?'#3a3a3a':'#9a9a9a'),big:1});}}
+    if(state==='play'&&lives<3){smokeT-=dt;if(smokeT<=0){smokeT=lives===1?.14:.3;
+      // light, sparse wisps that trail behind the plane and stay see-through, so they never hide what's ahead
+      parts.push({x:px+rnd(-.2,.2),y:py+.05,z:PZ+.6,vx:rnd(-.15,.15),vy:rnd(.15,.4),vz:rnd(-.6,-.2),life:rnd(.3,.5),c:lives===1&&Math.random()<.12?'#ff8a3d':(lives===1?'#5a5a5a':'#a8a8a8'),big:1,dmg:1});}}
   }
   cool-=dt;inv-=dt;shake=Math.max(0,shake-dt);heat=Math.max(0,heat-dt*.38);if(jam&&heat<.35)jam=false;
   if(state==='play'){sAcc+=speed*dt;while(sAcc>=12){sAcc-=12;score++;}}
@@ -575,7 +576,7 @@ function drawHeat(){if(state!=='play')return;const w=Math.min(180,W*.3),x=W/2-w/
   ctx.fillStyle=jam?(Math.sin(t*14)>0?'#ff4d4d':'#7a1a1a'):heat>.7?'#ff8a3d':'#ffd84d';ctx.beginPath();ctx.roundRect(x,y,Math.max(4,w*heat),8,4);ctx.fill();
   ctx.font='500 12px Fredoka, sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#fff';ctx.fillText(jam?'GUN OVERHEATED':'GUN HEAT',W/2,y-4);}
 function drawBullet(b){const[sx,sy,k]=proj(b.x,b.y,b.z),r=Math.max(1.5,.12*k);ctx.fillStyle='#fff6a0';ctx.shadowColor='#ffd400';ctx.shadowBlur=r*3;ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.fill();ctx.shadowBlur=0;}
-function drawPart(p){const[sx,sy,k]=proj(p.x,p.y,p.z);ctx.globalAlpha=clamp(p.life*(p.big?.9:1.6),0,1)*(p.big?clamp((p.z-2.2)/1.5,0,1):1)*(p.thin?.4*clamp((p.z-PZ)/24,.08,1):1);if(ctx.globalAlpha<=0)return;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(sx,sy,Math.min(p.thin?28:p.big?48:14,Math.max(1,(p.big?.35+(1.1-p.life)*.4:.12)*k)),0,7);ctx.fill();ctx.globalAlpha=1;}
+function drawPart(p){const[sx,sy,k]=proj(p.x,p.y,p.z);ctx.globalAlpha=clamp(p.life*(p.big?.9:1.6),0,1)*(p.big?clamp((p.z-2.2)/1.5,0,1):1)*(p.thin?.4*clamp((p.z-PZ)/24,.08,1):1)*(p.dmg?.22:1);if(ctx.globalAlpha<=0)return;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(sx,sy,Math.min(p.dmg?18:p.thin?28:p.big?48:14,Math.max(1,(p.big?.35+(1.1-p.life)*.4:.12)*k)),0,7);ctx.fill();ctx.globalAlpha=1;}
 function drawPlane(){
   if(state==='over'||(state==='dying'&&dcrashed))return;if(inv>0&&state==='play'&&Math.floor(inv*12)%2)return;
   const[sx,sy,k]=proj(px,py,PZ),u=k*.75;
